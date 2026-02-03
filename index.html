@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>靈廟求籤 - 紀錄版</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --primary-red: #8B0000;
+            --accent-gold: #FFD700;
+            --paper-bg: #FDF5E6;
+            --ink-color: #2F2F2F;
+        }
+
+        body {
+            background-color: var(--primary-red);
+            background-image: radial-gradient(circle, #a50000 10%, #600000 90%);
+            font-family: "Kaiti", "STKaiti", "BiauKai", serif;
+            color: var(--accent-gold);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            margin-bottom: 10px;
+            border-bottom: 2px solid var(--accent-gold);
+            padding-bottom: 10px;
+            letter-spacing: 5px;
+        }
+
+        .subtitle {
+            font-size: 1rem;
+            margin-bottom: 30px;
+            opacity: 0.9;
+        }
+
+        .status-panel {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 10px 20px;
+            border-radius: 20px;
+            margin-bottom: 20px;
+            border: 1px solid var(--accent-gold);
+        }
+
+        .options-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+            gap: 15px;
+            width: 100%;
+            max-width: 600px;
+            margin-bottom: 40px;
+        }
+
+        .option-btn {
+            background: var(--paper-bg);
+            color: var(--primary-red);
+            border: 3px solid var(--accent-gold);
+            padding: 15px 10px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            font-family: inherit;
+            cursor: pointer;
+            border-radius: 10px;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .option-btn:hover:not(:disabled) {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 12px rgba(255, 215, 0, 0.3);
+            background: #fff;
+        }
+
+        /* 當按鈕被禁用時 (例如次數用完且未選過的) */
+        .option-btn:disabled {
+            background: #555;
+            color: #999;
+            border-color: #777;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* 已求過的樣式 (保持可點擊) */
+        .option-btn.completed {
+            background: #fff8dc;
+            border-color: #d4af37;
+        }
+
+        .option-btn.completed::after {
+            content: '已求';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(-15deg);
+            border: 3px solid var(--primary-red);
+            color: var(--primary-red);
+            padding: 5px 10px;
+            font-size: 1rem;
+            font-weight: bold;
+            border-radius: 8px;
+            opacity: 0.7;
+            pointer-events: none; /* 讓點擊事件穿透到按鈕本身 */
+        }
+
+        /* Animation Container */
+        .shaker-container {
+            width: 120px;
+            height: 200px;
+            background: #5c2828;
+            border-radius: 10px 10px 40px 40px;
+            position: relative;
+            display: none;
+            margin: 20px auto;
+            border: 4px solid #d4af37;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+        }
+        
+        .stick {
+            width: 10px;
+            height: 120px;
+            background: #f4d03f;
+            position: absolute;
+            left: 50%;
+            top: 10px;
+            transform: translateX(-50%);
+            border-radius: 5px;
+            display: none;
+        }
+
+        .shaking {
+            display: block;
+            animation: shake 0.5s infinite;
+        }
+
+        @keyframes shake {
+            0% { transform: rotate(0deg); }
+            25% { transform: rotate(5deg); }
+            50% { transform: rotate(0deg); }
+            75% { transform: rotate(-5deg); }
+            100% { transform: rotate(0deg); }
+        }
+
+        @keyframes fallOut {
+            0% { top: 10px; opacity: 0; }
+            50% { opacity: 1; }
+            100% { top: -80px; transform: translateX(-50%) rotate(15deg); }
+        }
+
+        /* Result Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            flex-direction: column;
+        }
+
+        .paper-strip {
+            background-color: var(--paper-bg);
+            color: var(--ink-color);
+            width: 300px;
+            min-height: 500px;
+            padding: 30px;
+            box-shadow: 0 0 30px rgba(255, 215, 0, 0.2);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            border: 1px solid #d4af37;
+            background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.5' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23noise)' opacity='0.05'/%3E%3C/svg%3E");
+        }
+
+        .strip-header {
+            writing-mode: vertical-rl;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border-left: 2px solid var(--primary-red);
+            padding-left: 10px;
+            margin-left: 10px;
+            letter-spacing: 5px;
+        }
+
+        .strip-body {
+            writing-mode: vertical-rl;
+            font-size: 1.2rem;
+            line-height: 2;
+            letter-spacing: 3px;
+            flex-grow: 1;
+            text-align: center;
+        }
+
+        .strip-footer {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px dashed var(--primary-red);
+            font-size: 1rem;
+            text-align: left;
+            color: #555;
+            display: block;
+            width: 100%;
+        }
+        
+        .vertical-section {
+            display: flex;
+            flex-direction: row-reverse;
+            height: 350px;
+            width: 100%;
+        }
+
+        .fortune-level {
+            color: #cc0000;
+            font-weight: bold;
+            font-size: 1.8rem;
+            margin-bottom: 10px;
+            display: inline-block;
+        }
+
+        /* 按鈕群組 */
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        .action-btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            transition: transform 0.2s;
+        }
+        .action-btn:hover { transform: scale(1.05); }
+        .btn-close { background: #555; color: #fff; }
+        .btn-save { background: var(--accent-gold); color: #8B0000; }
+
+        /* 擲筊樣式 */
+        .bwa-bwei-container {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            z-index: 200;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        .blocks-wrapper {
+            display: flex;
+            gap: 50px;
+            margin-bottom: 50px;
+            height: 150px;
+        }
+        .moon-block {
+            width: 80px;
+            height: 80px;
+            background: #d63031;
+            border-radius: 50%;
+            position: relative;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+            transition: all 0.5s ease;
+        }
+        .moon-block::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 50%;
+            background: #d63031;
+            border-bottom: 4px solid #b01c1c;
+        }
+        .moon-block.flat {
+            background: #ff7675;
+            transform: rotateX(0deg);
+            border-radius: 50% 50% 0 0;
+            height: 40px;
+            margin-top: 20px;
+        }
+        .moon-block.round {
+            background: #d63031;
+            transform: rotateX(180deg); 
+            border-radius: 50% 50% 0 0; 
+            height: 40px; 
+            margin-top: 20px;
+        }
+        
+        .toss-btn {
+            background: var(--primary-red);
+            color: var(--accent-gold);
+            border: 2px solid var(--accent-gold);
+            padding: 15px 40px;
+            font-size: 1.5rem;
+            border-radius: 30px;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .bwa-msg {
+            color: #fff;
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            min-height: 1.5em;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🏮 靈廟求籤 🏮</h1>
+    <div class="subtitle">心誠則靈 · 指點迷津</div>
+
+    <div class="status-panel">
+        今日剩餘次數：<span id="remaining-count" style="font-size: 1.5rem; color: #fff; font-weight: bold;">2</span> / 2
+    </div>
+
+    <div class="options-grid">
+        <button class="option-btn" onclick="handleClick('career')" id="btn-career">🏢 事業</button>
+        <button class="option-btn" onclick="handleClick('love')" id="btn-love">❤️ 感情</button>
+        <button class="option-btn" onclick="handleClick('life')" id="btn-life">🍵 生活</button>
+        <button class="option-btn" onclick="handleClick('wealth')" id="btn-wealth">💰 財富</button>
+        <button class="option-btn" onclick="handleClick('luck')" id="btn-luck">🍀 運勢</button>
+    </div>
+
+    <div id="shaker" class="shaker-container">
+        <div id="falling-stick" class="stick"></div>
+    </div>
+
+    <div id="bwa-bwei-modal" class="bwa-bwei-container">
+        <div class="bwa-msg" id="bwa-msg">請誠心默念問題，點擊擲筊</div>
+        <div class="blocks-wrapper">
+            <div id="block-left" class="moon-block round"></div> 
+            <div id="block-right" class="moon-block round"></div>
+        </div>
+        <button class="toss-btn" onclick="tossBlocks()">🙏 擲 筊</button>
+    </div>
+
+    <div class="modal-overlay" id="result-modal">
+        <div class="paper-strip" id="capture-area">
+            <div class="vertical-section">
+                <div class="strip-header" id="res-title"></div>
+                <div class="strip-header" style="font-size: 1.2rem; color: #555;">( <span id="res-category"></span> )</div>
+                <div class="strip-body" id="res-poem"></div>
+            </div>
+            
+            <div class="strip-footer">
+                <div id="res-level" class="fortune-level"></div>
+                <div id="res-explain" style="line-height: 1.6;"></div>
+                <div style="font-size:0.8rem; color:#999; margin-top:10px; text-align:right;">靈廟求籤 · 心誠則靈</div>
+            </div>
+        </div>
+
+        <div class="action-buttons">
+            <button class="action-btn btn-close" onclick="closeModal()">收入錦囊</button>
+            <button class="action-btn btn-save" onclick="downloadImage()">📸 存圖</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. 資料庫 ---
+        const fortuneData = [
+            { id: 1, level: "大吉", poem: "春雷震起蟄中蟲,脫卻塵凡出舊墉,忽遇風雲交際處,自然變化得成龍", desc: "時來運轉，飛龍在天。過去的累積將在此刻爆發。" },
+            { id: 2, level: "中吉", poem: "枯木逢春色更鮮,枝枝葉葉鬥爭妍,良時吉日君知否,滿架花香喜慶緣", desc: "枯木逢春，生機勃勃。耐心等待，好消息即將到來。" },
+            { id: 3, level: "小吉", poem: "寶鏡塵埋久未磨,一朝拂拭起光華,本來神物稱奇絕,即使相逢在吉家", desc: "蒙塵已久，終現光華。只要稍微努力，價值就會被看見。" },
+            { id: 4, level: "吉", poem: "一重山水一重山,面對重重路萬千,守得雲開見月明,功夫不負苦心人", desc: "路途雖遠，堅持可達。目前雖有阻礙，但結果是好的。" },
+            { id: 5, level: "中平", poem: "風恬浪靜可行舟,恰是中流上水游,一篙撐去波紋綠,順水行舟樂悠悠", desc: "平穩順利，安守本分。保持現狀即是福。" },
+            { id: 6, level: "大吉", poem: "彩鳳呈祥瑞氣飄,名成利就步青雲,求謀萬事皆如意,富貴榮華福壽全", desc: "吉星高照，萬事如意。大膽去追尋你的目標吧。" },
+            { id: 7, level: "凶", poem: "風弄竹聲驚犬吠,月移花影惹雞鳴,雲遮月色雖朦朧,事事勞心難有成", desc: "虛驚一場，心神不寧。近期宜靜不宜動，保守為佳。" },
+            { id: 8, level: "中吉", poem: "年來耕種熟田中,好雨春風五穀豐,米粟盈倉人快樂,誰知今日樂無窮", desc: "辛勤耕耘，終獲豐收。你的付出會得到應有的回報。" },
+            { id: 9, level: "小凶", poem: "勞心勞力事難成,守舊安常且待時,若問前程何日路,除了神仙沒人知", desc: "時機未到，徒勞無功。暫時不要強求，等待轉機。" },
+            { id: 10, level: "吉", poem: "日出東方滿眼紅,光華萬丈照虛空,好風吹送雲開處,萬里江山在掌中", desc: "旭日東昇，前程似錦。把握早晨的靈感與機遇。" },
+            { id: 11, level: "中平", poem: "人生最樂是清閒,不為名利不為錢,淡飯粗茶隨緣過,無憂無慮過十年", desc: "知足常樂，清閒是福。不要給自己太大的壓力。" },
+            { id: 12, level: "大凶", poem: "天邊月缺恐難圓,鏡裡看花總是空,若問前程吉與凶,除非修德以此功", desc: "鏡花水月，皆是虛空。需多行善積德，方能化解。" },
+            { id: 13, level: "大吉", poem: "仙鶴飛來報喜音,名利雙收在此臨,更有貴人相接引,前程似錦樂開心", desc: "貴人相助，喜事臨門。多留意身邊給予建議的長輩。" },
+            { id: 14, level: "小吉", poem: "宛如仙鶴出樊籠,脫卻羈留處處通,南北東西無阻礙,任君直上九霄中", desc: "掙脫束縛，自由自在。困擾你的問題即將解決。" },
+            { id: 15, level: "中吉", poem: "綠柳蒼蒼正當時,任君此去作乾坤,花果結實無殘謝,福祿鴛鴦兩處棲", desc: "生機盎然，正當其時。現在是行動的最佳時機。" },
+            { id: 16, level: "平", poem: "欲去長江水闊茫,行舟把舵更難當,若得貴人輕借力,依然風靜得平康", desc: "前路茫茫，需人指引。尋求合作夥伴比單打獨鬥好。" },
+            { id: 17, level: "吉", poem: "經營佈置幾多年,一旦成功喜自然,若問求謀何日得,龍飛鳳舞在庭前", desc: "長期佈局，一朝成功。過去的準備沒有白費。" },
+            { id: 18, level: "下下", poem: "花開花謝在春風,貴賤窮通百歲中,羨子榮華今已矣,到頭萬事總成空", desc: "榮華富貴，過眼雲煙。調整心態，不要太執著於結果。" },
+            { id: 19, level: "中吉", poem: "嗟子從來未得時,今年星運頗相宜,營求萬事在這回,不費工夫在不疑", desc: "時來運轉，就在今年。相信自己的直覺。" },
+            { id: 20, level: "小吉", poem: "月出光輝四海明,前途祿位見太平,浮雲散退終無事,可保禍患不臨身", desc: "月光普照，逢凶化吉。陰霾散去，前景看好。" },
+            { id: 21, level: "吉", poem: "十日灘頭坐小舟,風蓬雨笠一漁叟,如今若得風波靜,直至瀾心任自由", desc: "耐心等待，風平浪靜。現在的忍耐是為了未來的自由。" },
+            { id: 22, level: "中平", poem: "言語雖多不可從,風雲靜處未遭龍,暗中終得明消息,君爾何須問重重", desc: "流言蜚語，不可輕信。相信自己看到的真相。" },
+            { id: 23, level: "大吉", poem: "欲去長江水上遊,水清月色正中秋,前途富貴誰能比,萬里封侯在此秋", desc: "秋月當空，富貴逼人。收穫的季節到了。" },
+            { id: 24, level: "小凶", poem: "白日青天欲見鬼,若逢陰雨更難為,人行正道無邪祟,心在邪魔引是非", desc: "心正則安，邪不勝正。保持正直的心念即可。" },
+            { id: 25, level: "吉", poem: "求名求利在目前,只恐貪多誤少年,知足常樂心清淨,福祿雙全到百年", desc: "名利當前，切勿貪心。適可而止，福氣長存。" }
+        ];
+
+        const categoryAdvices = {
+            'career': { title: '事業', text: '工作方面：' },
+            'love': { title: '感情', text: '緣分方面：' },
+            'life': { title: '生活', text: '日常方面：' },
+            'wealth': { title: '財富', text: '財運方面：' },
+            'luck': { title: '運勢', text: '整體方面：' }
+        };
+
+        // --- 2. 狀態管理 (修改版：紀錄詳細結果) ---
+        let todayStr = new Date().toLocaleDateString();
+        // 結構改變：history 改為物件，鍵為類別，值為抽籤結果物件
+        let userState = { date: todayStr, count: 0, history: {} };
+        let currentCategory = ''; 
+
+        function init() {
+            const savedState = localStorage.getItem('templeDrawState_v2'); // 使用新 key 避免舊資料衝突
+            if (savedState) {
+                const parsed = JSON.parse(savedState);
+                if (parsed.date === todayStr) {
+                    userState = parsed;
+                } else {
+                    // 日期不同，清除舊紀錄，重置
+                    localStorage.removeItem('templeDrawState_v2');
+                }
+            }
+            updateUI();
+        }
+
+        function updateUI() {
+            document.getElementById('remaining-count').innerText = 2 - userState.count;
+            const buttons = document.querySelectorAll('.option-btn');
+            
+            buttons.forEach(btn => {
+                const category = btn.id.split('-')[1];
+                
+                // 檢查是否已在今日歷史紀錄中
+                if (userState.history[category]) {
+                    // 已抽過：標記為完成，但「不禁用」(Disabled = false)，允許點擊回顧
+                    btn.classList.add('completed');
+                    btn.disabled = false; 
+                } else if (userState.count >= 2) {
+                    // 沒抽過但次數用完：禁用
+                    btn.disabled = true;
+                    btn.classList.remove('completed');
+                } else {
+                    // 可抽
+                    btn.disabled = false;
+                    btn.classList.remove('completed');
+                }
+            });
+        }
+
+        // --- 3. 互動邏輯 ---
+
+        function handleClick(category) {
+            // 情況 1: 已經抽過 -> 直接顯示結果 (回顧模式)
+            if (userState.history[category]) {
+                const savedResult = userState.history[category];
+                showModal(savedResult, category);
+                return;
+            }
+
+            // 情況 2: 還沒抽過且次數已滿 -> (UI已禁用，理論上按不到，防呆)
+            if (userState.count >= 2) return;
+
+            // 情況 3: 開始新抽籤流程
+            currentCategory = category;
+            
+            // 開啟擲筊 Modal
+            document.getElementById('bwa-bwei-modal').style.display = 'flex';
+            document.getElementById('bwa-msg').innerText = `正在問卜「${categoryAdvices[category].title}」，請誠心擲筊`;
+            resetBlocks();
+        }
+
+        function resetBlocks() {
+            const left = document.getElementById('block-left');
+            const right = document.getElementById('block-right');
+            left.className = 'moon-block round';
+            right.className = 'moon-block round';
+        }
+
+        function tossBlocks() {
+            const btn = document.querySelector('.toss-btn');
+            btn.disabled = true;
+            
+            const left = document.getElementById('block-left');
+            const right = document.getElementById('block-right');
+            const msg = document.getElementById('bwa-msg');
+
+            left.style.transform = `rotate(${Math.random() * 360 + 720}deg)`;
+            right.style.transform = `rotate(${Math.random() * 360 + 720}deg)`;
+
+            setTimeout(() => {
+                const r1 = Math.random() > 0.5 ? 0 : 1;
+                const r2 = Math.random() > 0.5 ? 0 : 1;
+                
+                left.className = r1 === 0 ? 'moon-block flat' : 'moon-block round';
+                left.style.transform = 'none'; 
+                right.className = r2 === 0 ? 'moon-block flat' : 'moon-block round';
+                right.style.transform = 'none';
+
+                if (r1 !== r2) {
+                    msg.innerText = "✨ 聖筊！神明應允，開始求籤 ✨";
+                    msg.style.color = "#ffd700";
+                    setTimeout(() => {
+                        document.getElementById('bwa-bwei-modal').style.display = 'none';
+                        startShakeAnimation();
+                    }, 1500);
+                } else if (r1 === 0 && r2 === 0) {
+                    msg.innerText = "😊 笑筊，心意未定，請再試一次";
+                    btn.disabled = false;
+                } else {
+                    msg.innerText = "☁️ 陰筊，時機未到，請再誠心祈求";
+                    btn.disabled = false;
+                }
+            }, 800);
+        }
+
+        function startShakeAnimation() {
+            const shaker = document.getElementById('shaker');
+            const stick = document.getElementById('falling-stick');
+            
+            shaker.style.display = 'block';
+            shaker.classList.add('shaking');
+            
+            // 暫時禁用所有按鈕
+            document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
+
+            setTimeout(() => {
+                shaker.classList.remove('shaking');
+                stick.style.display = 'block';
+                stick.style.animation = 'fallOut 0.5s forwards';
+
+                setTimeout(() => {
+                    generateAndSaveResult(currentCategory);
+                    shaker.style.display = 'none';
+                    stick.style.display = 'none';
+                }, 800);
+            }, 1500);
+        }
+
+        function generateAndSaveResult(category) {
+            // 產生結果
+            const randomIndex = Math.floor(Math.random() * fortuneData.length);
+            const result = fortuneData[randomIndex];
+            
+            // 更新狀態
+            userState.count++;
+            userState.history[category] = result; // 儲存該類別的結果
+            userState.date = todayStr;
+            localStorage.setItem('templeDrawState_v2', JSON.stringify(userState));
+            
+            // 更新 UI 並顯示
+            updateUI();
+            showModal(result, category);
+        }
+
+        function showModal(result, category) {
+            document.getElementById('res-title').innerText = `第${toChineseNum(result.id)}籤`;
+            document.getElementById('res-category').innerText = categoryAdvices[category].title;
+            
+            let poemLines = result.poem.split(/,|，/);
+            let htmlPoem = poemLines.map(line => `<div style="margin-left:8px;">${line}</div>`).join('');
+            
+            document.getElementById('res-poem').innerHTML = htmlPoem;
+            document.getElementById('res-level').innerText = result.level;
+            document.getElementById('res-explain').innerHTML = `
+                <strong>${categoryAdvices[category].text}</strong><br>
+                ${result.desc}
+            `;
+
+            // 設定當前類別以便截圖檔名使用
+            currentCategory = category;
+            document.getElementById('result-modal').style.display = 'flex';
+        }
+
+        function closeModal() {
+            document.getElementById('result-modal').style.display = 'none';
+            document.querySelector('.toss-btn').disabled = false;
+        }
+
+        function toChineseNum(num) {
+            const arr = ['零','一','二','三','四','五','六','七','八','九','十'];
+            if (num <= 10) return arr[num];
+            if (num < 20) return '十' + (num % 10 === 0 ? '' : arr[num % 10]);
+            if (num === 20) return '二十';
+            if (num < 30) return '二十' + arr[num % 10];
+            return num;
+        }
+
+        function downloadImage() {
+            const captureElement = document.getElementById('capture-area');
+            html2canvas(captureElement, {
+                backgroundColor: '#FDF5E6',
+                scale: 2 
+            }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = `靈廟求籤_${currentCategory}_${todayStr}.png`;
+                link.href = canvas.toDataURL();
+                link.click();
+            });
+        }
+
+        // 啟動
+        init();
+
+    </script>
+</body>
+</html>
